@@ -38,6 +38,7 @@ Marque o resultado apenas após executar cada teste. Registre data, responsável
 | 2 | Login com senha incorreta retorna erro genérico | Preencher após executar |
 | 3 | Acesso a `/api/dashboard` sem token retorna HTTP 401 | Preencher após executar |
 | 4 | Perfil psicólogo tentando acessar `/api/users` recebe HTTP 403 | Preencher após executar |
+| 4.1 | Perfil atendente visualiza apenas Clientes/pacientes e Agenda | Aprovado — 09/11/2026 — teste manual no navegador |
 | 5 | Administrador cadastra e lista usuário; a resposta não contém hash de senha | Preencher após executar |
 | 6 | Administrador cadastra psicólogo com usuário válido | Preencher após executar |
 | 7 | Psicólogo cadastra e lista paciente vinculado | Preencher após executar |

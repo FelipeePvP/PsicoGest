@@ -227,35 +227,154 @@ app.get("/api/appointments", async (req,res) => {
   sql += " ORDER BY a.inicio";
   const [rows] = await pool.execute(sql,params); res.json(rows);
 });
-app.post("/api/appointments", only("administrador","psicologo","atendente"), async (req,res) => {
-  const {paciente_id,psicologo_id,inicio,observacao} = req.body || {};
-  const psy = req.user!.perfil==="psicologo" ? (req.user!.psicologoId || 0) : Number(psicologo_id);
-  if (!paciente_id || !psy || !inicio) return res.status(400).json({erro:"Informe paciente, psicólogo e data/hora."});
-  if (req.user!.perfil==="psicologo") {
-    const [p] = await pool.execute<RowDataPacket[]>("SELECT id FROM clientes_pacientes WHERE id=? AND psicologo_id=?",[Number(paciente_id),psy]);
-    if (!p.length) return res.status(403).json({erro:"Paciente não vinculado ao seu perfil."});
-  }
-  const inicioFormatado = String(inicio).replace("T", " ");
 
-  const [conflitos] = await pool.execute<RowDataPacket[]>(
-    `SELECT id FROM agendamentos
-     WHERE psicologo_id = ?
-       AND inicio = ?
-       AND status <> 'cancelado'`,
-    [psy, inicioFormatado]
+function formatAppointmentDateTime(value: unknown): string | null {
+  const match = String(value || "").trim().match(
+    /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/
   );
 
-  if (conflitos.length > 0) {
-    return res.status(409).json({
-      erro: "Este psicólogo já possui um atendimento nessa data e horário."
+  if (!match) return null;
+
+  const [, year, month, day, hour, minute, second = "00"] = match;
+
+  const y = Number(year);
+  const mo = Number(month);
+  const d = Number(day);
+  const h = Number(hour);
+  const mi = Number(minute);
+  const s = Number(second);
+
+  if (y < 1000 || mo < 1 || mo > 12 || h > 23 || mi > 59 || s > 59) {
+    return null;
+  }
+
+  const date = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+
+  if (
+    date.getUTCFullYear() !== y ||
+    date.getUTCMonth() !== mo - 1 ||
+    date.getUTCDate() !== d
+  ) {
+    return null;
+  }
+
+  return `${year}-${month}-${day} ${hour}:${minute}:${second}`;
+}
+
+app.post("/api/appointments", only("administrador", "psicologo", "atendente"), async (req, res) => {
+  try {
+    const { paciente_id, psicologo_id, inicio, observacao } = req.body || {};
+
+    const pacienteId = Number(paciente_id);
+    const psy = req.user!.perfil === "psicologo"
+      ? Number(req.user!.psicologoId || 0)
+      : Number(psicologo_id);
+
+    const inicioFormatado = formatAppointmentDateTime(inicio);
+
+    if (
+      !Number.isInteger(pacienteId) || pacienteId <= 0 ||
+      !Number.isInteger(psy) || psy <= 0 ||
+      !inicioFormatado
+    ) {
+      return res.status(400).json({
+        erro: "Informe paciente, psicólogo e uma data/hora válida."
+      });
+    }
+
+    const observacaoFormatada = observacao == null
+      ? null
+      : String(observacao).trim() || null;
+
+    if (observacaoFormatada && observacaoFormatada.length > 255) {
+      return res.status(400).json({
+        erro: "A observação deve ter no máximo 255 caracteres."
+      });
+    }
+
+    const [pacientes] = await pool.execute<RowDataPacket[]>(
+      "SELECT id, psicologo_id, situacao FROM clientes_pacientes WHERE id = ?",
+      [pacienteId]
+    );
+
+    if (!pacientes.length) {
+      return res.status(404).json({ erro: "Paciente não encontrado." });
+    }
+
+    const paciente = pacientes[0];
+
+    if (paciente.situacao !== "ativo") {
+      return res.status(400).json({
+        erro: "Não é possível agendar um paciente inativo."
+      });
+    }
+
+    if (
+      req.user!.perfil === "psicologo" &&
+      Number(paciente.psicologo_id) !== psy
+    ) {
+      return res.status(403).json({
+        erro: "Paciente não vinculado ao seu perfil."
+      });
+    }
+
+    if (
+      paciente.psicologo_id != null &&
+      Number(paciente.psicologo_id) !== psy
+    ) {
+      return res.status(409).json({
+        erro: "Este paciente está vinculado a outro psicólogo."
+      });
+    }
+
+    const [psicologos] = await pool.execute<RowDataPacket[]>(
+      `SELECT ps.id
+       FROM psicologos ps
+       JOIN usuarios u ON u.id = ps.usuario_id
+       WHERE ps.id = ? AND u.situacao = 'ativo'`,
+      [psy]
+    );
+
+    if (!psicologos.length) {
+      return res.status(404).json({
+        erro: "Psicólogo não encontrado ou inativo."
+      });
+    }
+
+    const [conflitos] = await pool.execute<RowDataPacket[]>(
+      `SELECT id FROM agendamentos
+       WHERE psicologo_id = ?
+         AND inicio = ?
+         AND status <> 'cancelado'`,
+      [psy, inicioFormatado]
+    );
+
+    if (conflitos.length > 0) {
+      return res.status(409).json({
+        erro: "Este psicólogo já possui um atendimento nessa data e horário."
+      });
+    }
+
+    const [resultado] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO agendamentos
+       (paciente_id, psicologo_id, inicio, observacao)
+       VALUES (?, ?, ?, ?)`,
+      [pacienteId, psy, inicioFormatado, observacaoFormatada]
+    );
+
+    await logAction(req.user!.id, "criar", "agendamentos", resultado.insertId);
+
+    return res.status(201).json({
+      id: resultado.insertId,
+      mensagem: "Atendimento agendado."
+    });
+  } catch (err) {
+    console.error("Erro ao criar atendimento:", err);
+
+    return res.status(500).json({
+      erro: "Não foi possível criar o atendimento."
     });
   }
-  const [r] = await pool.execute<ResultSetHeader>(
-    "INSERT INTO agendamentos(paciente_id,psicologo_id,inicio,observacao) VALUES(?,?,?,?)",
-    [Number(paciente_id), psy, inicioFormatado, observacao || null]
-  );
-  await logAction(req.user!.id,"criar","agendamentos",r.insertId);
-  res.status(201).json({id:r.insertId,mensagem:"Atendimento agendado."});
 });
 app.put("/api/appointments/:id/cancel", only("administrador", "psicologo", "atendente"), async (req, res) => {
   const id = Number(req.params.id);
@@ -297,26 +416,47 @@ app.put("/api/appointments/:id/cancel", only("administrador", "psicologo", "aten
 });
 app.put("/api/appointments/:id", only("administrador", "psicologo", "atendente"), async (req, res) => {
   const id = Number(req.params.id);
-  const { paciente_id, psicologo_id, inicio, observacao } = req.body || {};
-
-  const psy = req.user!.perfil === "psicologo"
-    ? Number(req.user!.psicologoId || 0)
-    : Number(psicologo_id);
-
-  if (!id || !paciente_id || !psy || !inicio) {
-    return res.status(400).json({
-      erro: "Informe paciente, psicólogo e data/hora."
-    });
-  }
 
   try {
-    const [agendamentos]: any = await pool.execute(
+    const { paciente_id, psicologo_id, inicio, observacao } = req.body || {};
+
+    const pacienteId = Number(paciente_id);
+    const psy = req.user!.perfil === "psicologo"
+      ? Number(req.user!.psicologoId || 0)
+      : Number(psicologo_id);
+
+    const inicioFormatado = formatAppointmentDateTime(inicio);
+
+    if (
+      !Number.isInteger(id) || id <= 0 ||
+      !Number.isInteger(pacienteId) || pacienteId <= 0 ||
+      !Number.isInteger(psy) || psy <= 0 ||
+      !inicioFormatado
+    ) {
+      return res.status(400).json({
+        erro: "Informe um atendimento, paciente, psicólogo e data/hora válidos."
+      });
+    }
+
+    const observacaoFormatada = observacao == null
+      ? null
+      : String(observacao).trim() || null;
+
+    if (observacaoFormatada && observacaoFormatada.length > 255) {
+      return res.status(400).json({
+        erro: "A observação deve ter no máximo 255 caracteres."
+      });
+    }
+
+    const [agendamentos] = await pool.execute<RowDataPacket[]>(
       "SELECT id, psicologo_id FROM agendamentos WHERE id = ?",
       [id]
     );
 
     if (!agendamentos.length) {
-      return res.status(404).json({ erro: "Atendimento não encontrado." });
+      return res.status(404).json({
+        erro: "Atendimento não encontrado."
+      });
     }
 
     if (
@@ -328,21 +468,58 @@ app.put("/api/appointments/:id", only("administrador", "psicologo", "atendente")
       });
     }
 
-    if (req.user!.perfil === "psicologo") {
-      const [pacientes]: any = await pool.execute(
-        "SELECT id FROM clientes_pacientes WHERE id = ? AND psicologo_id = ? AND situacao = 'ativo'",
-        [Number(paciente_id), psy]
-      );
+    const [pacientes] = await pool.execute<RowDataPacket[]>(
+      "SELECT id, psicologo_id, situacao FROM clientes_pacientes WHERE id = ?",
+      [pacienteId]
+    );
 
-      if (!pacientes.length) {
-        return res.status(403).json({
-          erro: "Paciente não vinculado ao seu perfil ou inativo."
-        });
-      }
+    if (!pacientes.length) {
+      return res.status(404).json({
+        erro: "Paciente não encontrado."
+      });
     }
-    const inicioFormatado = String(inicio).replace("T", " ");
 
-    const [conflitos]: any = await pool.execute(
+    const paciente = pacientes[0];
+
+    if (paciente.situacao !== "ativo") {
+      return res.status(400).json({
+        erro: "Não é possível agendar um paciente inativo."
+      });
+    }
+
+    if (
+      paciente.psicologo_id != null &&
+      Number(paciente.psicologo_id) !== psy
+    ) {
+      return res.status(409).json({
+        erro: "Este paciente está vinculado a outro psicólogo."
+      });
+    }
+
+    if (
+      req.user!.perfil === "psicologo" &&
+      Number(paciente.psicologo_id) !== psy
+    ) {
+      return res.status(403).json({
+        erro: "Paciente não vinculado ao seu perfil."
+      });
+    }
+
+    const [psicologos] = await pool.execute<RowDataPacket[]>(
+      `SELECT ps.id
+       FROM psicologos ps
+       JOIN usuarios u ON u.id = ps.usuario_id
+       WHERE ps.id = ? AND u.situacao = 'ativo'`,
+      [psy]
+    );
+
+    if (!psicologos.length) {
+      return res.status(404).json({
+        erro: "Psicólogo não encontrado ou inativo."
+      });
+    }
+
+    const [conflitos] = await pool.execute<RowDataPacket[]>(
       `SELECT id FROM agendamentos
        WHERE psicologo_id = ?
          AND inicio = ?
@@ -361,20 +538,17 @@ app.put("/api/appointments/:id", only("administrador", "psicologo", "atendente")
       `UPDATE agendamentos
        SET paciente_id = ?, psicologo_id = ?, inicio = ?, observacao = ?
        WHERE id = ?`,
-      [
-        Number(paciente_id),
-        psy,
-        inicioFormatado,
-        observacao || null,
-        id
-      ]
+      [pacienteId, psy, inicioFormatado, observacaoFormatada, id]
     );
 
     await logAction(req.user!.id, "atualizar", "agendamentos", id);
 
-    return res.json({ mensagem: "Atendimento atualizado com sucesso." });
+    return res.json({
+      mensagem: "Atendimento atualizado com sucesso."
+    });
   } catch (err) {
     console.error("Erro ao atualizar atendimento:", err);
+
     return res.status(500).json({
       erro: "Não foi possível atualizar o atendimento."
     });

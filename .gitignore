@@ -1,0 +1,20 @@
+
+# Dependências do projeto
+node_modules/
+**/node_modules/
+
+# Arquivos com variáveis de ambiente e senhas
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Arquivos temporários do sistema
+.DS_Store
+Thumbs.db
+
+# Backups locais do banco de dados
+backup_psicogest.sql

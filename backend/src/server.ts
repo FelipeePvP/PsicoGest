@@ -6,9 +6,12 @@ import jwt from "jsonwebtoken";
 import dotenv from "dotenv";
 import { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "./db";
-import { auth, only } from "./auth";
+import { auth, only, getJwtSecret } from "./auth";
 
 dotenv.config();
+
+const jwtSecret = getJwtSecret();
+
 const app = express();
 app.use(cors());
 app.use(express.json());
@@ -31,8 +34,15 @@ app.post("/api/auth/login", async (req,res) => {
   const u = rows[0];
   if (!u || u.situacao !== "ativo" || !(await bcrypt.compare(String(senha), u.senha_hash)))
     return res.status(401).json({erro:"Credenciais inválidas ou usuário sem acesso."});
-  const token = jwt.sign({id:u.id,perfil:u.perfil,psicologoId:u.psicologo_id || undefined},
-    process.env.JWT_SECRET || "troque-este-segredo", {expiresIn:"8h"});
+  const token = jwt.sign(
+    {
+      id: u.id,
+      perfil: u.perfil,
+      psicologoId: u.psicologo_id || undefined
+    },
+    jwtSecret,
+    { expiresIn: "8h" }
+  );
   await logAction(u.id,"login","usuarios",u.id);
   res.json({token, usuario:{id:u.id,nome:u.nome,email:u.email,perfil:u.perfil}});
 });

@@ -62,9 +62,20 @@ function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",
 function renderPatients(rows) {
   $("#content").innerHTML = `
     <form id="patientForm" class="form-grid">
-      <label>Nome<input name="nome" required></label>
-      <label>E-mail<input name="email" type="email"></label>
-      <label>Telefone<input name="telefone"></label>
+      <label>
+  Nome
+  <input name="nome" maxlength="120" required>
+</label>
+
+<label>
+  E-mail
+  <input name="email" type="email" maxlength="160">
+</label>
+
+<label>
+  Telefone
+  <input name="telefone" maxlength="30">
+</label>
       <button type="submit">Cadastrar paciente</button>
     </form>
 
@@ -94,6 +105,15 @@ function renderPatients(rows) {
     e.preventDefault();
     const dados = Object.fromEntries(new FormData(e.target));
 
+dados.nome = String(dados.nome || "").trim();
+dados.email = String(dados.email || "").trim();
+dados.telefone = String(dados.telefone || "").trim();
+
+if (!dados.nome) {
+  alert("Informe o nome do paciente.");
+  return;
+}
+
     try {
       await api("/api/patients", {
         method: "POST",
@@ -118,19 +138,19 @@ function renderPatients(rows) {
 
         <form id="editPatientForm" class="form-grid">
           <label>
-            Nome
-            <input name="nome" value="${esc(paciente.nome || "")}" required>
-          </label>
+  Nome
+  <input name="nome" value="${esc(paciente.nome || "")}" maxlength="120" required>
+</label>
 
-          <label>
-            E-mail
-            <input name="email" type="email" value="${esc(paciente.email || "")}">
-          </label>
+<label>
+  E-mail
+  <input name="email" type="email" value="${esc(paciente.email || "")}" maxlength="160">
+</label>
 
-          <label>
-            Telefone
-            <input name="telefone" value="${esc(paciente.telefone || "")}">
-          </label>
+<label>
+  Telefone
+  <input name="telefone" value="${esc(paciente.telefone || "")}" maxlength="30">
+</label>
 
           <div>
             <button type="submit">Salvar alterações</button>
@@ -145,6 +165,15 @@ function renderPatients(rows) {
         e.preventDefault();
 
         const dados = Object.fromEntries(new FormData(e.target));
+
+dados.nome = String(dados.nome || "").trim();
+dados.email = String(dados.email || "").trim();
+dados.telefone = String(dados.telefone || "").trim();
+
+if (!dados.nome) {
+  alert("Informe o nome do paciente.");
+  return;
+}
 
         try {
           await api(`/api/patients/${paciente.id}`, {

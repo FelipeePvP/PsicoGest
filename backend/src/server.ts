@@ -100,6 +100,69 @@ app.post("/api/psychologists", only("administrador"), async (req,res) => {
   } catch { res.status(409).json({erro:"Cadastro inválido ou usuário já vinculado a um psicólogo."}); }
 });
 
+function validatePatientData(body: any) {
+  const nome = typeof body.nome === "string" ? body.nome.trim() : "";
+
+  const email = typeof body.email === "string"
+    ? body.email.trim().toLowerCase()
+    : "";
+
+  const telefone = typeof body.telefone === "string"
+    ? body.telefone.trim()
+    : "";
+
+  const dataNascimento = body.data_nascimento || null;
+
+  if (!nome) {
+    return { erro: "Informe o nome do paciente." };
+  }
+
+  if (nome.length > 120) {
+    return { erro: "O nome deve ter no máximo 120 caracteres." };
+  }
+
+  if (email.length > 160) {
+    return { erro: "O e-mail deve ter no máximo 160 caracteres." };
+  }
+
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { erro: "Informe um endereço de e-mail válido." };
+  }
+
+  if (telefone.length > 30) {
+    return { erro: "O telefone deve ter no máximo 30 caracteres." };
+  }
+
+  if (dataNascimento) {
+    if (typeof dataNascimento !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(dataNascimento)) {
+      return { erro: "Informe uma data de nascimento válida." };
+    }
+
+    const data = new Date(`${dataNascimento}T00:00:00Z`);
+
+    if (
+      Number.isNaN(data.getTime()) ||
+      data.toISOString().slice(0, 10) !== dataNascimento
+    ) {
+      return { erro: "A data de nascimento informada não existe." };
+    }
+
+    if (data > new Date()) {
+      return { erro: "A data de nascimento não pode ser futura." };
+    }
+  }
+
+  return {
+    dados: {
+      nome,
+      email: email || null,
+      telefone: telefone || null,
+      data_nascimento: dataNascimento
+    }
+  };
+}
+
 app.get("/api/patients", async (req,res) => {
   let sql = `SELECT c.id,c.nome,c.email,c.telefone,c.data_nascimento,c.situacao,c.psicologo_id,u.nome AS psicologo
     FROM clientes_pacientes c LEFT JOIN psicologos ps ON ps.id=c.psicologo_id LEFT JOIN usuarios u ON u.id=ps.usuario_id`;
@@ -110,15 +173,22 @@ app.get("/api/patients", async (req,res) => {
 });
 app.put("/api/patients/:id", only("administrador", "psicologo", "atendente"), async (req, res) => {
   const id = Number(req.params.id);
-  const { nome, email, telefone, data_nascimento, situacao } = req.body || {};
 
-  if (!nome || !String(nome).trim()) {
-    return res.status(400).json({ erro: "Informe o nome do paciente." });
+  if (!Number.isInteger(id) || id < 1) {
+    return res.status(400).json({ erro: "ID do paciente inválido." });
   }
+
+  const validacao = validatePatientData(req.body || {});
+
+  if (validacao.erro) {
+    return res.status(400).json({ erro: validacao.erro });
+  }
+
+  const { nome, email, telefone, data_nascimento } = validacao.dados!;
 
   try {
     const [rows]: any = await pool.execute(
-      "SELECT id, psicologo_id FROM clientes_pacientes WHERE id = ?",
+      "SELECT id, psicologo_id, situacao FROM clientes_pacientes WHERE id = ?",
       [id]
     );
 
@@ -130,27 +200,33 @@ app.put("/api/patients/:id", only("administrador", "psicologo", "atendente"), as
       req.user!.perfil === "psicologo" &&
       Number(rows[0].psicologo_id || 0) !== Number(req.user!.psicologoId || 0)
     ) {
-      return res.status(403).json({ erro: "Você não tem permissão para alterar este paciente." });
+      return res.status(403).json({
+        erro: "Você não tem permissão para alterar este paciente."
+      });
+    }
+
+    const situacao = req.body.situacao ?? rows[0].situacao;
+
+    if (!["ativo", "inativo"].includes(situacao)) {
+      return res.status(400).json({ erro: "Situação do paciente inválida." });
     }
 
     await pool.execute(
       `UPDATE clientes_pacientes
        SET nome = ?, email = ?, telefone = ?, data_nascimento = ?, situacao = ?
        WHERE id = ?`,
-      [
-        String(nome).trim(),
-        email || null,
-        telefone || null,
-        data_nascimento || null,
-        situacao || "ativo",
-        id
-      ]
+      [nome, email, telefone, data_nascimento, situacao, id]
     );
 
     await logAction(req.user!.id, "atualizar", "clientes_pacientes", id);
+
     return res.json({ mensagem: "Paciente atualizado com sucesso." });
-  } catch {
-    return res.status(500).json({ erro: "Não foi possível atualizar o paciente." });
+  } catch (err) {
+    console.error("Erro ao atualizar paciente:", err);
+
+    return res.status(500).json({
+      erro: "Não foi possível atualizar o paciente."
+    });
   }
 });
 
@@ -195,16 +271,74 @@ app.delete("/api/patients/:id", only("administrador", "psicologo"), async (req, 
     });
   }
 });
-app.post("/api/patients", only("administrador","psicologo","atendente"), async (req,res) => {
-  const {nome,email,telefone,data_nascimento,psicologo_id} = req.body || {};
-  if (!nome) return res.status(400).json({erro:"O nome é obrigatório."});
-  const owner = req.user!.perfil==="psicologo" ? (req.user!.psicologoId || 0) : (psicologo_id ? Number(psicologo_id) : null);
-  if (req.user!.perfil==="psicologo" && !owner) return res.status(403).json({erro:"Perfil sem cadastro profissional vinculado."});
-  const [r] = await pool.execute<ResultSetHeader>(
-    "INSERT INTO clientes_pacientes(psicologo_id,nome,email,telefone,data_nascimento) VALUES(?,?,?,?,?)",
-    [owner,String(nome).trim(),email||null,telefone||null,data_nascimento||null]);
-  await logAction(req.user!.id,"criar","clientes_pacientes",r.insertId);
-  res.status(201).json({id:r.insertId,mensagem:"Cliente cadastrado."});
+app.post("/api/patients", only("administrador", "psicologo", "atendente"), async (req, res) => {
+  const validacao = validatePatientData(req.body || {});
+
+  if (validacao.erro) {
+    return res.status(400).json({ erro: validacao.erro });
+  }
+
+  const { nome, email, telefone, data_nascimento } = validacao.dados!;
+
+  let owner: number | null = null;
+
+  if (req.user!.perfil === "psicologo") {
+    owner = req.user!.psicologoId || null;
+
+    if (!owner) {
+      return res.status(403).json({
+        erro: "Perfil sem cadastro profissional vinculado."
+      });
+    }
+  } else if (req.body.psicologo_id !== undefined &&
+             req.body.psicologo_id !== null &&
+             req.body.psicologo_id !== "") {
+    const psychologistId = Number(req.body.psicologo_id);
+
+    if (!Number.isInteger(psychologistId) || psychologistId < 1) {
+      return res.status(400).json({ erro: "Psicólogo informado é inválido." });
+    }
+
+    owner = psychologistId;
+  }
+
+  try {
+    if (owner !== null) {
+      const [psychologists]: any = await pool.execute(
+        `SELECT ps.id
+         FROM psicologos ps
+         JOIN usuarios u ON u.id = ps.usuario_id
+         WHERE ps.id = ? AND u.situacao = 'ativo'`,
+        [owner]
+      );
+
+      if (!psychologists.length) {
+        return res.status(400).json({
+          erro: "O psicólogo informado não existe ou está inativo."
+        });
+      }
+    }
+
+    const [result] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO clientes_pacientes
+       (psicologo_id, nome, email, telefone, data_nascimento)
+       VALUES (?, ?, ?, ?, ?)`,
+      [owner, nome, email, telefone, data_nascimento]
+    );
+
+    await logAction(req.user!.id, "criar", "clientes_pacientes", result.insertId);
+
+    return res.status(201).json({
+      id: result.insertId,
+      mensagem: "Paciente cadastrado com sucesso."
+    });
+  } catch (err) {
+    console.error("Erro ao cadastrar paciente:", err);
+
+    return res.status(500).json({
+      erro: "Não foi possível cadastrar o paciente."
+    });
+  }
 });
 app.patch("/api/patients/:id", only("administrador","psicologo","atendente"), async (req,res) => {
   const id=Number(req.params.id);

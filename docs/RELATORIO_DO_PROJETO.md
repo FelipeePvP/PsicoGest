@@ -144,7 +144,7 @@ A validação final depende da execução dos testes previstos na documentação
 
 | Integrante | Responsabilidade | Evidências de atuação |
 |---|---|---|
-| Felipe | Desenvolvimento e evolução do sistema, implementação de melhorias na autenticação JWT, validações de pacientes e agendamentos, controle de acesso, testes manuais e documentação técnica. | Cinco commits registrados no GitHub, alterações no código-fonte, testes realizados e documentação do projeto. |
+| Felipe | Desenvolvimento e evolução do sistema, implementação de melhorias na autenticação JWT, validações de pacientes e agendamentos, controle de acesso, testes manuais e documentação técnica. | Histórico de commits registrado no GitHub, alterações no código-fonte, melhorias na autenticação e nas validações, testes realizados e documentação técnica do projeto. |
 | Gabriel Coelho | Participação no desenvolvimento e validação do projeto, com atividades a serem registradas conforme sua execução. | Contribuições a serem documentadas após a realização das atividades e respectivos registros no GitHub. |
 
 ## 16. Conclusão

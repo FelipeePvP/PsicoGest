@@ -34,7 +34,7 @@ Marque o resultado apenas após executar cada teste. Registre data, responsável
 
 | # | Teste | Resultado/data/evidência |
 |---|---|---|
-| 1 | Login com credenciais válidas | Preencher após executar |
+| 1 | Login com credenciais válidas | Aprovado — 09/11/2026 — teste manual no navegador |
 | 2 | Login com senha incorreta retorna erro genérico | Aprovado — 09/11/2026 — teste manual no navegador |
 | 3 | Acesso a `/api/dashboard` sem token retorna HTTP 401 | Aprovado — 09/11/2026 — teste via curl.exe |
 | 4 | Perfil psicólogo tentando acessar `/api/users` recebe HTTP 403 | Aprovado — 09/11/2026 — teste via Console do navegador |

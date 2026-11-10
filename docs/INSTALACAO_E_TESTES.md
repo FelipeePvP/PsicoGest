@@ -35,19 +35,19 @@ Marque o resultado apenas após executar cada teste. Registre data, responsável
 | # | Teste | Resultado/data/evidência |
 |---|---|---|
 | 1 | Login com credenciais válidas | Preencher após executar |
-| 2 | Login com senha incorreta retorna erro genérico | Preencher após executar |
-| 3 | Acesso a `/api/dashboard` sem token retorna HTTP 401 | Preencher após executar |
-| 4 | Perfil psicólogo tentando acessar `/api/users` recebe HTTP 403 | Preencher após executar |
+| 2 | Login com senha incorreta retorna erro genérico | Aprovado — 09/11/2026 — teste manual no navegador |
+| 3 | Acesso a `/api/dashboard` sem token retorna HTTP 401 | Aprovado — 09/11/2026 — teste via curl.exe |
+| 4 | Perfil psicólogo tentando acessar `/api/users` recebe HTTP 403 | Aprovado — 09/11/2026 — teste via Console do navegador |
 | 4.1 | Perfil atendente visualiza apenas Clientes/pacientes e Agenda | Aprovado — 09/11/2026 — teste manual no navegador |
-| 5 | Administrador cadastra e lista usuário; a resposta não contém hash de senha | Preencher após executar |
-| 6 | Administrador cadastra psicólogo com usuário válido | Preencher após executar |
-| 7 | Psicólogo cadastra e lista paciente vinculado | Preencher após executar |
-| 8 | Psicólogo não consegue acessar paciente de outro profissional | Preencher após executar |
-| 9 | Atendimento criado aparece na agenda | Preencher após executar |
-| 10 | Conflito de horário do mesmo psicólogo é recusado | Preencher após executar |
-| 11 | Cancelamento do atendimento aparece na agenda | Preencher após executar |
-| 12 | Ações relevantes aparecem na auditoria administrativa | Preencher após executar |
-| 13 | Reiniciar backend não apaga os dados persistidos no MySQL | Preencher após executar |
+| 5 | Administrador cadastra e lista usuário; a resposta não contém hash de senha | Aprovado — 09/11/2026 — teste via Console do navegador |
+| 6 | Administrador cadastra psicólogo com usuário válido | Aprovado — 09/11/2026 — teste manual no navegador |
+| 7 | Psicólogo cadastra e lista paciente vinculado | Aprovado — 09/11/2026 — teste manual no navegador |
+| 8 | Psicólogo não consegue acessar paciente de outro profissional | Aprovado — 09/11/2026 — teste manual no navegador |
+| 9 | Atendimento criado aparece na agenda | Aprovado — 09/11/2026 — teste manual no navegador |
+| 10 | Conflito de horário do mesmo psicólogo é recusado | Aprovado — 09/11/2026 — teste manual no navegador |
+| 11 | Cancelamento do atendimento aparece na agenda | Aprovado — 09/11/2026 — teste manual no navegador |
+| 12 | Ações relevantes aparecem na auditoria administrativa | Aprovado — 09/11/2026 — teste manual no navegador |
+| 13 | Reiniciar backend não apaga os dados persistidos no MySQL | Aprovado — 09/11/2026 — teste manual no navegador após reinicialização do backend |
 
 ## 6. Encerramento
 No terminal que executa `npm run dev`, pressione `Ctrl+C`. O MySQL pode continuar ativo como serviço do Windows; parar o backend não apaga os dados do banco.

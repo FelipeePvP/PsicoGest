@@ -1,43 +1,123 @@
 let token = "", currentUser = null, currentView = "patients";
 const $ = s => document.querySelector(s);
-async function api(url, options={}) {
-  const res = await fetch(url,{...options,headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`} : {}),...(options.headers||{})}});
-  const data = await res.json().catch(()=>({}));
-  if(!res.ok) throw new Error(data.erro || "Não foi possível concluir a operação.");
+
+async function api(url, options = {}) {
+  const res = await fetch(url, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers || {})
+    }
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.erro || "Não foi possível concluir a operação.");
   return data;
 }
-$("#loginForm").addEventListener("submit",async e=>{
-  e.preventDefault(); $("#loginMsg").textContent="";
-  const f=new FormData(e.target);
-  try { const d=await api("/api/auth/login",{method:"POST",body:JSON.stringify({email:f.get("email"),senha:f.get("senha")})});
-    token=d.token;currentUser=d.usuario;$("#login").hidden=true;$("#app").hidden=false;$("#hello").textContent=`Olá, ${currentUser.nome}`;setupRole();await loadDashboard();await showView("patients");
-  } catch(err){$("#loginMsg").textContent=err.message;}
+
+function sanitizarDados(form) {
+  const dados = Object.fromEntries(new FormData(form));
+  for (const chave in dados) {
+    if (typeof dados[chave] === "string") {
+      dados[chave] = dados[chave].trim();
+    }
+  }
+  return dados;
+}
+
+async function comBloqueio(btn, fn) {
+  if (btn) btn.disabled = true;
+  try {
+    await fn();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+$("#loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("#loginMsg").textContent = "";
+  const btn = e.target.querySelector('button[type="submit"]');
+  const f = new FormData(e.target);
+
+  await comBloqueio(btn, async () => {
+    try {
+      const d = await api("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          email: String(f.get("email") || "").trim(),
+          senha: f.get("senha")
+        })
+      });
+      token = d.token;
+      currentUser = d.usuario;
+      $("#login").hidden = true;
+      $("#app").hidden = false;
+      $("#hello").textContent = `Olá, ${currentUser.nome}`;
+      setupRole();
+      await loadDashboard();
+      await showView("patients");
+    } catch (err) {
+      $("#loginMsg").textContent = err.message;
+    }
+  });
 });
-$("#logout").onclick=()=>{token="";currentUser=null;$("#app").hidden=true;$("#login").hidden=false;$("#loginForm").reset();};
+
+$("#logout").onclick = () => {
+  token = "";
+  currentUser = null;
+  $("#app").hidden = true;
+  $("#login").hidden = false;
+  $("#loginForm").reset();
+};
+
 function setupRole() {
   const admin = currentUser.perfil === "administrador";
   $("#usersTab").hidden = !admin;
   $("#psychologistsTab").hidden = !admin;
   $("#logsTab").hidden = !admin;
 }
-async function loadDashboard(){try{const d=await api("/api/dashboard");$("#stats").innerHTML=[["Usuários",d.usuarios],["Psicólogos",d.psicologos],["Pacientes ativos",d.pacientesAtivos],["Atendimentos pendentes",d.agendamentosPendentes]].map(([l,n])=>`<div class="stat"><span>${l}</span><strong>${n}</strong></div>`).join("");}catch(e){alert(e.message)}}
-document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>showView(b.dataset.view));
-$("#refresh").onclick=()=>showView(currentView);
-async function showView(view){currentView=view;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===view));$("#content").innerHTML="Carregando...";$("#viewTitle").textContent = ({
-  patients: "Clientes/pacientes",
-  appointments: "Agenda de atendimentos",
-  users: "Usuários",
-  psychologists: "Psicólogos",
-  logs: "Registro de ações"
-})[view];
-try{
- if(view==="psychologists") renderPsychologists(await api("/api/psychologists"));
- if(view==="patients") renderPatients(await api("/api/patients"));
- if(view==="appointments") renderAppointments(await api("/api/appointments"));
- if(view==="users") renderUsers(await api("/api/users"));
- if(view==="logs") renderLogs(await api("/api/audit-logs"));
-}catch(e){$("#content").innerHTML=`<p class="msg">${e.message}</p>`}
+
+async function loadDashboard() {
+  try {
+    const d = await api("/api/dashboard");
+    $("#stats").innerHTML = [
+      ["Usuários", d.usuarios],
+      ["Psicólogos", d.psicologos],
+      ["Pacientes ativos", d.pacientesAtivos],
+      ["Atendimentos pendentes", d.agendamentosPendentes]
+    ].map(([l, n]) => `<div class="stat"><span>${l}</span><strong>${n}</strong></div>`).join("");
+  } catch (e) {
+    alert(e.message);
+  }
 }
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => showView(b.dataset.view));
+$("#refresh").onclick = () => showView(currentView);
+
+async function showView(view) {
+  currentView = view;
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+  $("#content").innerHTML = "Carregando...";
+  $("#viewTitle").textContent = ({
+    patients: "Clientes/pacientes",
+    appointments: "Agenda de atendimentos",
+    users: "Usuários",
+    psychologists: "Psicólogos",
+    logs: "Registro de ações"
+  })[view];
+
+  try {
+    if (view === "psychologists") renderPsychologists(await api("/api/psychologists"));
+    if (view === "patients") renderPatients(await api("/api/patients"));
+    if (view === "appointments") renderAppointments(await api("/api/appointments"));
+    if (view === "users") renderUsers(await api("/api/users"));
+    if (view === "logs") renderLogs(await api("/api/audit-logs"));
+  } catch (e) {
+    $("#content").innerHTML = `<p class="msg">${esc(e.message)}</p>`;
+  }
+}
+
 function table(headers, rows) {
   if (!rows.length) {
     return '<div class="empty">Nenhum registro encontrado.</div>';
@@ -52,30 +132,39 @@ function table(headers, rows) {
         if (v && typeof v === "object" && v.html === true) {
           return `<td>${v.value}</td>`;
         }
-
         return `<td>${esc(v ?? "—")}</td>`;
       }).join("")}</tr>`).join("")}
     </tbody>
   </table>`;
 }
-function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+
+function esc(v) {
+  return String(v).replace(/[&<>"']/g, c => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[c]));
+}
+
 function renderPatients(rows) {
   $("#content").innerHTML = `
     <form id="patientForm" class="form-grid">
       <label>
-  Nome
-  <input name="nome" maxlength="120" required>
-</label>
+        Nome
+        <input name="nome" maxlength="120" required>
+      </label>
 
-<label>
-  E-mail
-  <input name="email" type="email" maxlength="160">
-</label>
+      <label>
+        E-mail
+        <input name="email" type="email" maxlength="160">
+      </label>
 
-<label>
-  Telefone
-  <input name="telefone" maxlength="30">
-</label>
+      <label>
+        Telefone
+        <input name="telefone" maxlength="30">
+      </label>
       <button type="submit">Cadastrar paciente</button>
     </form>
 
@@ -89,46 +178,45 @@ function renderPatients(rows) {
         r.telefone,
         r.situacao,
         r.psicologo,
-{
-  html: true,
-  value: `<button type="button" data-edit="${r.id}">Editar</button>
-          ${r.situacao === "ativo"
-            ? `<button type="button" data-inactivate="${r.id}">Inativar</button>`
-            : `<button type="button" data-activate="${r.id}">Reativar</button>`}
-          <button type="button" data-delete="${r.id}">Excluir</button>`
-}
+        {
+          html: true,
+          value: `<button type="button" data-edit="${r.id}">Editar</button>
+                  ${r.situacao === "ativo"
+                    ? `<button type="button" data-inactivate="${r.id}">Inativar</button>`
+                    : `<button type="button" data-activate="${r.id}">Reativar</button>`}
+                  <button type="button" data-delete="${r.id}">Excluir</button>`
+        }
       ])
     )}
   `;
 
   $("#patientForm").onsubmit = async e => {
     e.preventDefault();
-    const dados = Object.fromEntries(new FormData(e.target));
+    const dados = sanitizarDados(e.target);
 
-dados.nome = String(dados.nome || "").trim();
-dados.email = String(dados.email || "").trim();
-dados.telefone = String(dados.telefone || "").trim();
-
-if (!dados.nome) {
-  alert("Informe o nome do paciente.");
-  return;
-}
-
-    try {
-      await api("/api/patients", {
-        method: "POST",
-        body: JSON.stringify(dados)
-      });
-
-      e.target.reset();
-      await loadDashboard();
-      await showView("patients");
-    } catch (err) {
-      alert(err.message);
+    if (!dados.nome) {
+      alert("Informe o nome do paciente.");
+      return;
     }
+
+    const btn = e.target.querySelector('button[type="submit"]');
+    await comBloqueio(btn, async () => {
+      try {
+        await api("/api/patients", {
+          method: "POST",
+          body: JSON.stringify(dados)
+        });
+
+        e.target.reset();
+        await loadDashboard();
+        await showView("patients");
+      } catch (err) {
+        alert(err.message);
+      }
+    });
   };
 
-   document.querySelectorAll("[data-edit]").forEach(btn => {
+  document.querySelectorAll("[data-edit]").forEach(btn => {
     btn.onclick = () => {
       const paciente = rows.find(r => String(r.id) === btn.dataset.edit);
       if (!paciente) return;
@@ -138,19 +226,19 @@ if (!dados.nome) {
 
         <form id="editPatientForm" class="form-grid">
           <label>
-  Nome
-  <input name="nome" value="${esc(paciente.nome || "")}" maxlength="120" required>
-</label>
+            Nome
+            <input name="nome" value="${esc(paciente.nome || "")}" maxlength="120" required>
+          </label>
 
-<label>
-  E-mail
-  <input name="email" type="email" value="${esc(paciente.email || "")}" maxlength="160">
-</label>
+          <label>
+            E-mail
+            <input name="email" type="email" value="${esc(paciente.email || "")}" maxlength="160">
+          </label>
 
-<label>
-  Telefone
-  <input name="telefone" value="${esc(paciente.telefone || "")}" maxlength="30">
-</label>
+          <label>
+            Telefone
+            <input name="telefone" value="${esc(paciente.telefone || "")}" maxlength="30">
+          </label>
 
           <div>
             <button type="submit">Salvar alterações</button>
@@ -163,36 +251,34 @@ if (!dados.nome) {
 
       $("#editPatientForm").onsubmit = async e => {
         e.preventDefault();
+        const dados = sanitizarDados(e.target);
 
-        const dados = Object.fromEntries(new FormData(e.target));
-
-dados.nome = String(dados.nome || "").trim();
-dados.email = String(dados.email || "").trim();
-dados.telefone = String(dados.telefone || "").trim();
-
-if (!dados.nome) {
-  alert("Informe o nome do paciente.");
-  return;
-}
-
-        try {
-          await api(`/api/patients/${paciente.id}`, {
-            method: "PUT",
-            body: JSON.stringify({
-              nome: dados.nome.trim(),
-              email: dados.email,
-              telefone: dados.telefone,
-              data_nascimento: paciente.data_nascimento || null,
-              situacao: paciente.situacao || "ativo"
-            })
-          });
-
-          alert("Paciente atualizado com sucesso!");
-          await showView("patients");
-          await loadDashboard();
-        } catch (err) {
-          alert(err.message);
+        if (!dados.nome) {
+          alert("Informe o nome do paciente.");
+          return;
         }
+
+        const submitBtn = e.target.querySelector('button[type="submit"]');
+        await comBloqueio(submitBtn, async () => {
+          try {
+            await api(`/api/patients/${paciente.id}`, {
+              method: "PUT",
+              body: JSON.stringify({
+                nome: dados.nome,
+                email: dados.email,
+                telefone: dados.telefone,
+                data_nascimento: paciente.data_nascimento || null,
+                situacao: paciente.situacao || "ativo"
+              })
+            });
+
+            alert("Paciente atualizado com sucesso!");
+            await showView("patients");
+            await loadDashboard();
+          } catch (err) {
+            alert(err.message);
+          }
+        });
       };
     };
   });
@@ -206,19 +292,22 @@ if (!dados.nome) {
         return;
       }
 
-      try {
-        await api(`/api/patients/${paciente.id}`, {
-          method: "DELETE"
-        });
+      await comBloqueio(btn, async () => {
+        try {
+          await api(`/api/patients/${paciente.id}`, {
+            method: "DELETE"
+          });
 
-        alert("Paciente excluído!");
-        await showView("patients");
-        await loadDashboard();
-      } catch (err) {
-        alert(err.message);
-      }
+          alert("Paciente excluído!");
+          await showView("patients");
+          await loadDashboard();
+        } catch (err) {
+          alert(err.message);
+        }
+      });
     };
   });
+
   document.querySelectorAll("[data-inactivate], [data-activate]").forEach(btn => {
     btn.onclick = async () => {
       const paciente = rows.find(r =>
@@ -235,27 +324,30 @@ if (!dados.nome) {
         return;
       }
 
-      try {
-        await api(`/api/patients/${paciente.id}`, {
-          method: "PUT",
-          body: JSON.stringify({
-            nome: paciente.nome,
-            email: paciente.email || "",
-            telefone: paciente.telefone || "",
-            data_nascimento: paciente.data_nascimento || null,
-            situacao: novaSituacao
-          })
-        });
+      await comBloqueio(btn, async () => {
+        try {
+          await api(`/api/patients/${paciente.id}`, {
+            method: "PUT",
+            body: JSON.stringify({
+              nome: paciente.nome,
+              email: paciente.email || "",
+              telefone: paciente.telefone || "",
+              data_nascimento: paciente.data_nascimento || null,
+              situacao: novaSituacao
+            })
+          });
 
-        alert(`Paciente ${inativar ? "inativado" : "reativado"} com sucesso!`);
-        await showView("patients");
-        await loadDashboard();
-      } catch (err) {
-        alert(err.message);
-      }
+          alert(`Paciente ${inativar ? "inativado" : "reativado"} com sucesso!`);
+          await showView("patients");
+          await loadDashboard();
+        } catch (err) {
+          alert(err.message);
+        }
+      });
     };
   });
 }
+
 async function renderAppointments(rows) {
   const isAdmin = currentUser.perfil === "administrador";
   const canChoosePsychologist = isAdmin || currentUser.perfil === "atendente";
@@ -317,7 +409,7 @@ async function renderAppointments(rows) {
 
       <label>
         Observação
-        <input name="observacao">
+        <input name="observacao" maxlength="255">
       </label>
 
       <button type="submit">Cadastrar atendimento</button>
@@ -333,20 +425,19 @@ async function renderAppointments(rows) {
         r.paciente,
         r.psicologo,
         r.status,
-        r.observacao,    
-{
-  html: true,
-  value: `
-    ${
-      r.status !== "cancelado"
-        ? `
-          <button type="button" data-edit-appointment="${r.id}">Editar</button>
-          <button type="button" data-cancel-appointment="${r.id}">Cancelar</button>
-        `
-        : "Cancelado"
-    }
-  `
-}
+        r.observacao,
+        {
+          html: true,
+          value: `
+            ${r.status !== "cancelado"
+              ? `
+                <button type="button" data-edit-appointment="${r.id}">Editar</button>
+                <button type="button" data-cancel-appointment="${r.id}">Cancelar</button>
+              `
+              : "Cancelado"
+            }
+          `
+        }
       ])
     )}
 
@@ -355,21 +446,23 @@ async function renderAppointments(rows) {
 
   $("#appointmentForm").onsubmit = async e => {
     e.preventDefault();
+    const dados = sanitizarDados(e.target);
+    const btn = e.target.querySelector('button[type="submit"]');
 
-    const dados = Object.fromEntries(new FormData(e.target));
+    await comBloqueio(btn, async () => {
+      try {
+        await api("/api/appointments", {
+          method: "POST",
+          body: JSON.stringify(dados)
+        });
 
-    try {
-      await api("/api/appointments", {
-        method: "POST",
-        body: JSON.stringify(dados)
-      });
-
-      alert("Atendimento cadastrado com sucesso!");
-      await loadDashboard();
-      await showView("appointments");
-    } catch (err) {
-      alert(err.message);
-    }
+        alert("Atendimento cadastrado com sucesso!");
+        await loadDashboard();
+        await showView("appointments");
+      } catch (err) {
+        alert(err.message);
+      }
+    });
   };
 
   document.querySelectorAll("[data-edit-appointment]").forEach(btn => {
@@ -411,7 +504,7 @@ async function renderAppointments(rows) {
 
           <label>
             Observação
-            <input name="observacao" value="${esc(atendimento.observacao || "")}">
+            <input name="observacao" maxlength="255" value="${esc(atendimento.observacao || "")}">
           </label>
 
           <button type="submit">Salvar alterações</button>
@@ -425,24 +518,27 @@ async function renderAppointments(rows) {
 
       $("#editAppointmentForm").onsubmit = async e => {
         e.preventDefault();
+        const dados = sanitizarDados(e.target);
+        const submitBtn = e.target.querySelector('button[type="submit"]');
 
-        const dados = Object.fromEntries(new FormData(e.target));
+        await comBloqueio(submitBtn, async () => {
+          try {
+            await api(`/api/appointments/${atendimento.id}`, {
+              method: "PUT",
+              body: JSON.stringify(dados)
+            });
 
-        try {
-          await api(`/api/appointments/${atendimento.id}`, {
-            method: "PUT",
-            body: JSON.stringify(dados)
-          });
-
-          alert("Atendimento atualizado com sucesso!");
-          await loadDashboard();
-          await showView("appointments");
-        } catch (err) {
-          alert(err.message);
-        }
+            alert("Atendimento atualizado com sucesso!");
+            await loadDashboard();
+            await showView("appointments");
+          } catch (err) {
+            alert(err.message);
+          }
+        });
       };
     };
   });
+
   document.querySelectorAll("[data-cancel-appointment]").forEach(btn => {
     btn.onclick = async () => {
       const confirmar = confirm(
@@ -451,29 +547,69 @@ async function renderAppointments(rows) {
 
       if (!confirmar) return;
 
-      try {
-        await api(`/api/appointments/${btn.dataset.cancelAppointment}/cancel`, {
-          method: "PUT"
-        });
+      await comBloqueio(btn, async () => {
+        try {
+          await api(`/api/appointments/${btn.dataset.cancelAppointment}/cancel`, {
+            method: "PUT"
+          });
 
-        alert("Atendimento cancelado com sucesso!");
-        await loadDashboard();
-        await showView("appointments");
-      } catch (err) {
-        alert(err.message);
-      }
+          alert("Atendimento cancelado com sucesso!");
+          await loadDashboard();
+          await showView("appointments");
+        } catch (err) {
+          alert(err.message);
+        }
+      });
     };
   });
 }
-function renderUsers(rows){$("#content").innerHTML=`<form id="userForm" class="form-grid"><label>Nome<input name="nome" required></label><label>E-mail<input name="email" type="email" required></label><label>Senha inicial<input name="senha" type="password" minlength="8" required></label><label>Perfil<select name="perfil"><option value="psicologo">Psicólogo</option><option value="atendente">Atendente</option><option value="administrador">Administrador</option></select></label><button>Cadastrar usuário</button></form><div style="height:20px"></div>${table(["Nome","E-mail","Perfil","Situação"],rows.map(r=>[r.nome,r.email,r.perfil,r.situacao]))}`;
-$("#userForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await api("/api/users",{method:"POST",body:JSON.stringify(Object.fromEntries(f))});await showView("users");await loadDashboard()}catch(err){alert(err.message)}}}
+
+function renderUsers(rows) {
+  $("#content").innerHTML = `
+    <form id="userForm" class="form-grid">
+      <label>Nome<input name="nome" maxlength="120" required></label>
+      <label>E-mail<input name="email" type="email" maxlength="160" required></label>
+      <label>Senha inicial<input name="senha" type="password" minlength="8" required></label>
+      <label>Perfil
+        <select name="perfil">
+          <option value="psicologo">Psicólogo</option>
+          <option value="atendente">Atendente</option>
+          <option value="administrador">Administrador</option>
+        </select>
+      </label>
+      <button type="submit">Cadastrar usuário</button>
+    </form>
+    <div style="height:20px"></div>
+    ${table(["Nome", "E-mail", "Perfil", "Situação"], rows.map(r => [r.nome, r.email, r.perfil, r.situacao]))}
+  `;
+
+  $("#userForm").onsubmit = async e => {
+    e.preventDefault();
+    const dados = sanitizarDados(e.target);
+    const btn = e.target.querySelector('button[type="submit"]');
+
+    await comBloqueio(btn, async () => {
+      try {
+        await api("/api/users", {
+          method: "POST",
+          body: JSON.stringify(dados)
+        });
+        await showView("users");
+        await loadDashboard();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  };
+}
+
 async function renderPsychologists(rows) {
   let usuarios = [];
 
   try {
     usuarios = await api("/api/users");
   } catch (err) {
-    $("#content").innerHTML = `<p class="msg">${err.message}</p>`;
+    $("#content").innerHTML = `<p class="msg">${esc(err.message)}</p>`;
     return;
   }
 
@@ -493,24 +629,24 @@ async function renderPsychologists(rows) {
         <select name="usuario_id" required>
           <option value="">Selecione um usuário</option>
           ${disponiveis.map(u =>
-            `<option value="${u.id}">${u.nome} — ${u.email}</option>`
+            `<option value="${u.id}">${esc(u.nome)} — ${esc(u.email)}</option>`
           ).join("")}
         </select>
       </label>
 
       <label>
         CRP
-        <input name="crp" required>
+        <input name="crp" maxlength="30" required>
       </label>
 
       <label>
         Área de atuação
-        <input name="area_atuacao" required>
+        <input name="area_atuacao" maxlength="120" required>
       </label>
 
       <label>
         Telefone (opcional)
-        <input name="telefone">
+        <input name="telefone" maxlength="30">
       </label>
 
       <button type="submit" ${disponiveis.length === 0 ? "disabled" : ""}>
@@ -535,20 +671,28 @@ async function renderPsychologists(rows) {
 
   $("#psychologistForm").onsubmit = async e => {
     e.preventDefault();
+    const dados = sanitizarDados(e.target);
+    const btn = e.target.querySelector('button[type="submit"]');
 
-    const dados = Object.fromEntries(new FormData(e.target));
+    await comBloqueio(btn, async () => {
+      try {
+        await api("/api/psychologists", {
+          method: "POST",
+          body: JSON.stringify(dados)
+        });
 
-    try {
-      await api("/api/psychologists", {
-        method: "POST",
-        body: JSON.stringify(dados)
-      });
-
-      alert("Dados profissionais cadastrados!");
-      await showView("psychologists");
-    } catch (err) {
-      alert(err.message);
-    }
+        alert("Dados profissionais cadastrados!");
+        await showView("psychologists");
+      } catch (err) {
+        alert(err.message);
+      }
+    });
   };
 }
-function renderLogs(rows){$("#content").innerHTML=table(["Data","Usuário","Ação","Entidade","ID","Detalhes"],rows.map(r=>[r.criado_em,r.usuario,r.acao,r.entidade,r.entidade_id,r.detalhes]))}
+
+function renderLogs(rows) {
+  $("#content").innerHTML = table(
+    ["Data", "Usuário", "Ação", "Entidade", "ID", "Detalhes"],
+    rows.map(r => [r.criado_em, r.usuario, r.acao, r.entidade, r.entidade_id, r.detalhes])
+  );
+}

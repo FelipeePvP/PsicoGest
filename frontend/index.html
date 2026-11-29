@@ -1,33 +1,73 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PsicoGest | Gestão em Psicologia</title><link rel="stylesheet" href="/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="PsicoGest - Plataforma de gestão clínica e agenda em psicologia.">
+  <title>PsicoGest | Gestão em Psicologia</title>
+  <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header><div class="brand">Psico<span>Gest</span></div><div class="sub">Gestão simples, cuidado organizado</div></header>
-<main>
-<section id="login" class="panel login">
-  <h1>Bem-vindo(a)</h1><p>Acesse a plataforma de gestão.</p>
-  <form id="loginForm"><label>E-mail<input name="email" type="email" required placeholder="seu@email.com"></label>
-  <label>Senha<input name="senha" type="password" required placeholder="Sua senha"></label><button>Entrar</button></form>
-  <p id="loginMsg" class="msg"></p>
-  <small>Ambiente acadêmico: utilize apenas dados fictícios e credenciais configuradas pelo grupo.</small>
-</section>
-<section id="app" hidden>
-  <div class="welcome"><div><p class="eyebrow">PAINEL DE CONTROLE</p><h1 id="hello">Olá!</h1><p>Resumo da operação e acesso rápido aos módulos.</p></div><button id="logout" class="secondary">Sair</button></div>
-  <div id="stats" class="stats"></div>
-  <nav>
-  <button data-view="patients">Clientes/pacientes</button>
-  <button data-view="appointments">Agenda</button>
-  <button data-view="users" id="usersTab">Usuários</button>
-  <button data-view="psychologists" id="psychologistsTab">Psicólogos</button>
-  <button data-view="logs" id="logsTab">Auditoria</button>
-</nav>
-  <section class="panel"><div class="section-head"><div><p class="eyebrow">GESTÃO</p><h2 id="viewTitle">Clientes/pacientes</h2></div><button id="refresh" class="secondary">Atualizar</button></div>
-    <div id="content"></div>
-  </section>
-</section>
-</main><footer>PsicoGest • Projeto acadêmico AV3 • Dados fictícios</footer>
-<script src="/app.js"></script>
-</body></html>
+  <header>
+    <div class="brand">Psico<span>Gest</span></div>
+    <div class="sub">Gestão simples, cuidado organizado</div>
+  </header>
+
+  <main>
+    <section id="login" class="panel login" aria-labelledby="loginTitle">
+      <h1 id="loginTitle">Bem-vindo(a)</h1>
+      <p>Acesse a plataforma de gestão.</p>
+
+      <form id="loginForm">
+        <label>
+          E-mail
+          <input name="email" type="email" autocomplete="username" maxlength="160" required placeholder="seu@email.com">
+        </label>
+        <label>
+          Senha
+          <input name="senha" type="password" autocomplete="current-password" required placeholder="Sua senha">
+        </label>
+        <button type="submit">Entrar</button>
+      </form>
+
+      <p id="loginMsg" class="msg" role="alert" aria-live="polite"></p>
+      <small>Ambiente acadêmico: utilize apenas dados fictícios e credenciais configuradas pelo grupo.</small>
+    </section>
+
+    <section id="app" hidden>
+      <div class="welcome">
+        <div>
+          <p class="eyebrow">PAINEL DE CONTROLE</p>
+          <h1 id="hello">Olá!</h1>
+          <p>Resumo da operação e acesso rápido aos módulos.</p>
+        </div>
+        <button type="button" id="logout" class="secondary">Sair</button>
+      </div>
+
+      <div id="stats" class="stats" aria-live="polite"></div>
+
+      <nav aria-label="Módulos do sistema">
+        <button type="button" data-view="patients">Clientes/pacientes</button>
+        <button type="button" data-view="appointments">Agenda</button>
+        <button type="button" data-view="users" id="usersTab">Usuários</button>
+        <button type="button" data-view="psychologists" id="psychologistsTab">Psicólogos</button>
+        <button type="button" data-view="logs" id="logsTab">Auditoria</button>
+      </nav>
+
+      <section class="panel" aria-labelledby="viewTitle">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">GESTÃO</p>
+            <h2 id="viewTitle">Clientes/pacientes</h2>
+          </div>
+          <button type="button" id="refresh" class="secondary">Atualizar</button>
+        </div>
+        <div id="content" aria-live="polite"></div>
+      </section>
+    </section>
+  </main>
+
+  <footer>PsicoGest • Projeto acadêmico AV3 • Dados fictícios</footer>
+  <script src="/app.js" defer></script>
+</body>
+</html>

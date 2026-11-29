@@ -564,6 +564,7 @@ async function renderAppointments(rows) {
   });
 }
 
+
 function renderUsers(rows) {
   $("#content").innerHTML = `
     <form id="userForm" class="form-grid">
@@ -579,8 +580,29 @@ function renderUsers(rows) {
       </label>
       <button type="submit">Cadastrar usuário</button>
     </form>
+
     <div style="height:20px"></div>
-    ${table(["Nome", "E-mail", "Perfil", "Situação"], rows.map(r => [r.nome, r.email, r.perfil, r.situacao]))}
+
+    ${table(
+      ["Nome", "E-mail", "Perfil", "Situação", "Ações"],
+      rows.map(r => [
+        r.nome,
+        r.email,
+        r.perfil,
+        r.situacao,
+        {
+          html: true,
+          value: `
+            ${Number(r.id) === Number(currentUser.id)
+              ? '<span>Conta atual</span>'
+              : r.situacao === "ativo"
+                ? `<button type="button" data-inactivate-user="${r.id}">Desativar</button>`
+                : `<button type="button" data-activate-user="${r.id}">Reativar</button>`
+            }
+          `
+        }
+      ])
+    )}
   `;
 
   $("#userForm").onsubmit = async e => {
@@ -601,6 +623,46 @@ function renderUsers(rows) {
       }
     });
   };
+
+  document.querySelectorAll(
+    "[data-inactivate-user], [data-activate-user]"
+  ).forEach(btn => {
+    btn.onclick = async () => {
+      const id = btn.dataset.inactivateUser || btn.dataset.activateUser;
+      const usuario = rows.find(r => String(r.id) === String(id));
+
+      if (!usuario) return;
+
+      const inativar = btn.hasAttribute("data-inactivate-user");
+      const novaSituacao = inativar ? "inativo" : "ativo";
+
+      if (!confirm(
+        `Deseja realmente ${inativar ? "desativar" : "reativar"} a conta de ${usuario.nome}?`
+      )) {
+        return;
+      }
+
+      await comBloqueio(btn, async () => {
+        try {
+          await api(`/api/users/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              situacao: novaSituacao
+            })
+          });
+
+          alert(
+            `Conta de ${usuario.nome} ${inativar ? "desativada" : "reativada"} com sucesso!`
+          );
+
+          await showView("users");
+          await loadDashboard();
+        } catch (err) {
+          alert(err.message);
+        }
+      });
+    };
+  });
 }
 
 async function renderPsychologists(rows) {
